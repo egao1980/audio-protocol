@@ -1,7 +1,7 @@
 (defsystem "audio-protocol"
   :version "0.2.0"
   :description "Batch audio for cl-stack: PCM buffers, WAV read and write, mixing (gain, pan, mute, solo, clipping), loops, resampling, engines that render Standard MIDI Files to buffers or stems, and DSP basics (radix-2 FFT, windows, frames, STFT, levels, autocorrelation and the YIN difference functions)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ((:version "binary-protocol" "0.1.1")
                (:version "midi-protocol" "0.1.0"))
