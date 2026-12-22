@@ -185,6 +185,31 @@
 
 ;;; Mismatched inputs ----------------------------------------------------------------
 
+(deftest overflow-rounds-to-the-float-limits
+  (let ((max most-positive-single-float)
+        (min most-negative-single-float))
+    (multiple-value-bind (y warnings)
+        (call-collecting-warnings
+         (lambda () (mix (list (mono 0.5 -0.25)) :channels 1 :gains '(800) :clip :clip)))
+      (ok (equalp '(1.0 -1.0) (samples y)) "a gain beyond single range clamps, then clips")
+      (ok (= 1 (length warnings)))
+      (ok (= 2 (samples-clipped-count (first warnings))))
+      (ok (= max (samples-clipped-peak (first warnings)))))
+    (ok (equalp '(1.0)
+                (samples (mix (list (mono 0.5)) :channels 1 :gains '(800) :clip :scale)))
+        ":scale brings the clamped peak to 1")
+    (ok (equalp (list max)
+                (samples (mix (list (mono 0.5)) :channels 1 :gains '(800) :clip :none)))
+        ":none keeps the clamped limit")
+    (ok (equalp (list max)
+                (samples (mix (list (mono 0.5)) :channels 1 :master 800 :clip :none)))
+        "master overflow clamps too")
+    (ok (equalp (list max)
+                (samples (mix (list (make-pcm-buffer :sample-rate 8000 :samples (list max))
+                                    (make-pcm-buffer :sample-rate 8000 :samples (list max)))
+                              :channels 1 :clip :none)))
+        "a sum beyond the single range clamps")))
+
 (defun mismatch-of (thunk)
   "The AUDIO-MISMATCH-ERROR THUNK signals, or :NONE."
   (handler-case (progn (funcall thunk) :none)

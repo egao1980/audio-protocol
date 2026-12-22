@@ -24,6 +24,15 @@
     (setf (aref v 0) 0.0)
     (ok (= 0.5 (aref (pcm-buffer-samples b) 0)))))
 
+(deftest make-pcm-buffer-clamps-out-of-range-reals
+  (let ((b (make-pcm-buffer :samples (list most-positive-double-float
+                                           most-negative-double-float))))
+    (ok (equalp (vector most-positive-single-float most-negative-single-float)
+                (pcm-buffer-samples b))))
+  (let ((b (pcm-from-channels (list (list 1d300 -1d300)))))
+    (ok (equalp (vector most-positive-single-float most-negative-single-float)
+                (pcm-buffer-samples b)))))
+
 (deftest make-pcm-buffer-errors
   (ok (signals (make-pcm-buffer :channels 2 :samples '(1 2 3)) 'audio-error))
   (ok (signals (make-pcm-buffer :channels 1 :frames 2 :samples '(1 2 3)) 'audio-error))

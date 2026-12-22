@@ -155,6 +155,17 @@ only the first AVAILABLE. The data chunk is at 36; its samples start at 44."
 
 ;;; Prefixes -----------------------------------------------------------------------
 
+(deftest use-value-clamps-to-single-range
+  (let ((bytes (float-file (list #x7FC00000))))
+    (ok (equal (list #x7F7FFFFF)
+               (buffer-codes (invoking 'audio-format-error 'use-value
+                                       (lambda () (read-wav bytes)) 1d300)
+                             :float32)))
+    (ok (equal (list #xFF7FFFFF)
+               (buffer-codes (invoking 'audio-format-error 'use-value
+                                       (lambda () (read-wav bytes)) -1d300)
+                             :float32)))))
+
 (deftest every-prefix-fails-where-it-ends
   (let* ((file (riff (chunk "LIST" "INFO" (chunk "INAM" "Prefix test"))
                      (fmt 1 2 8000 16)
