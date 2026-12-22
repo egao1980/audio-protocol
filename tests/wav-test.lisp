@@ -160,6 +160,18 @@
     (ok (typep c 'audio-limit-exceeded))
     (ok (and (typep c 'audio-limit-exceeded) (= #xFFFFFFFF (audio-limit-exceeded-limit c))))))
 
+(deftest block-align-limit
+  ;; 65535 channels * 2 bytes per sample = 131070 > #xFFFF.
+  (let ((c (handler-case (progn (write-wav (make-pcm-buffer :sample-rate 8000 :channels 65535
+                                                            :frames 0)
+                                           nil)
+                           :none)
+             (audio-limit-exceeded (c) c))))
+    (ok (typep c 'audio-limit-exceeded))
+    (ok (and (typep c 'audio-limit-exceeded)
+             (= #xFFFF (audio-limit-exceeded-limit c))
+             (= (* 2 65535) (audio-limit-exceeded-value c))))))
+
 (deftest write-argument-errors
   (ok (signals (write-wav (buffer 8000 1 0.0) nil :encoding :pcm8) 'type-error))
   (ok (signals (write-wav '(0.0) nil) 'type-error))

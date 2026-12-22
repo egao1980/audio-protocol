@@ -113,9 +113,10 @@
 ;;;; its index in the samples vector, the first one); then, for PCM, when any
 ;;;; sample has |x| > 1, one SAMPLES-CLIPPED warning (COUNT those samples, PEAK
 ;;;; the largest |x|), with MUFFLE-WARNING. 1.0 itself is not clipped.
-;;;; A file whose RIFF size would not fit 32 bits (#xFFFFFFFF), or whose
-;;;; bytes-per-second field wouldn't, signals AUDIO-LIMIT-EXCEEDED (LIMIT
-;;;; #xFFFFFFFF, VALUE the size or the field) before writing.
+;;;; A file whose RIFF size or bytes-per-second field would not fit 32 bits
+;;;; (#xFFFFFFFF), or whose block-align (CHANNELS times bytes per sample) would
+;;;; not fit 16 bits (#xFFFF), signals AUDIO-LIMIT-EXCEEDED (LIMIT the field's
+;;;; bound, VALUE the size or the field) before writing.
 
 (in-package #:audio-protocol)
 
@@ -292,14 +293,15 @@ bytes of the fmt chunk at OFFSET. Returns (encoding channels rate block-align)."
 
 (defun %non-finite-sample (offset)
   "Signal the AUDIO-FORMAT-ERROR for the non-finite float32 sample at OFFSET,
-inside a USE-VALUE restart; return the value, a real, as a SINGLE-FLOAT."
+inside a USE-VALUE restart; return the value, a real, as a finite SINGLE-FLOAT
+(clamped to the single-float range)."
   (restart-case (error 'audio-format-error
                        :offset offset :reason "a NaN or infinite float32 sample")
     (use-value (value)
       :report "Use a real in place of this sample."
       :interactive (lambda () (%read-restart-value "sample (a real)"))
       (check-type value real)
-      (coerce value 'single-float))))
+      (%clamp-single value))))
 
 (defun %decode-float32-block (samples start slice n data-start)
   "Decode the N float32 samples of SLICE, our own copy, into SAMPLES from
@@ -403,10 +405,9 @@ WAV-FORMAT-WARNING."
        (%read-wav (%make-wav-reader nil in))))))
 
 (defun %non-finite-p (x)
-  "Is the SINGLE-FLOAT X a NaN or an infinity? Decided without comparing X: SBCL
-traps a comparison with a NaN."
-  #+sbcl (or (sb-ext:float-nan-p x) (sb-ext:float-infinity-p x))
-  #-sbcl (= #xFF (ldb (byte 8 23) (first (stack-binary:unpack "<I" (stack-binary:pack "<f" x))))))
+  "Is X a NaN or an infinity? Arithmetic only, so no implementation's float
+comparisons trap and nothing packs X through binary-protocol."
+  (or (/= x x) (> (abs x) most-positive-single-float)))
 
 (defun %check-wav-field (value limit what)
   "AUDIO-LIMIT-EXCEEDED when VALUE doesn't fit a WAV field whose largest value is LIMIT."

@@ -50,7 +50,9 @@
 ;;;; input's matrix A_i, output channel c of frame n is
 ;;;;     y = M * sum over heard inputs i (in order), over input channels k (in
 ;;;;             order), of (G_i * A_i[c][k]) * x_i[n][k]
-;;;; rounded to a SINGLE-FLOAT, where
+;;;; rounded to a SINGLE-FLOAT (a value beyond the finite single-float range
+;;;; is clamped to MOST-POSITIVE-SINGLE-FLOAT or MOST-NEGATIVE-SINGLE-FLOAT
+;;;; before the clip policy), where
 ;;;;   CHANNELS 2: mono input   A = column (left right) of (PAN-GAINS pan 1);
 ;;;;               stereo input A = diagonal (left right) of (PAN-GAINS pan 2).
 ;;;;   CHANNELS 1: mono input   A = (1); stereo input A = (1/2 1/2). PANS is
@@ -196,7 +198,7 @@ MASTER dB), then the CLIP policy on the rounded samples."
   (let ((m (db-to-gain master))
         (y (%sample-vector (length acc))))
     (dotimes (i (length acc))
-      (setf (aref y i) (coerce (* m (aref acc i)) 'single-float)))
+      (setf (aref y i) (%clamp-single (* m (aref acc i)))))
     (ecase clip
       (:none)
       (:clip

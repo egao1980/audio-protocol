@@ -19,7 +19,10 @@
 ;;;; magnitude (a sum before clipping, a float32 file); MIX's clipping policy
 ;;;; and WRITE-WAV's PCM encoding deal with them (SAMPLES-CLIPPED). Samples are
 ;;;; finite: no function here makes a NaN or an infinity from finite input,
-;;;; READ-WAV doesn't return one, and WRITE-WAV refuses one.
+;;;; READ-WAV doesn't return one, and WRITE-WAV refuses one. Rounding a real
+;;;; beyond the finite SINGLE-FLOAT range clamps it to MOST-POSITIVE-SINGLE-FLOAT
+;;;; or MOST-NEGATIVE-SINGLE-FLOAT (MIX, PCM-BUFFER constructors, a USE-VALUE
+;;;; sample replacement).
 ;;;;
 ;;;; Buffers compare with EQUALP (sample by sample, with =). The slots are
 ;;;; read-only; the samples vector is the creator's to fill (a synth writes into
@@ -54,6 +57,17 @@
             (pcm-buffer-sample-rate buffer) (pcm-buffer-channels buffer)
             (pcm-buffer-frames buffer))))
 
+(defun %clamp-single (x)
+  "X (a real) as a SINGLE-FLOAT. A finite value outside the finite SINGLE-FLOAT
+range is clamped to MOST-POSITIVE-SINGLE-FLOAT or MOST-NEGATIVE-SINGLE-FLOAT;
+an X that is already a SINGLE-FLOAT is returned as it is (NaN and infinities
+included)."
+  (let ((max (float most-positive-single-float 1d0)))
+    (cond ((typep x 'single-float) x)
+          ((>= x max) most-positive-single-float)
+          ((<= x (- max)) most-negative-single-float)
+          (t (coerce x 'single-float)))))
+
 (defun make-pcm-buffer (&key (sample-rate 44100) (channels 1) frames samples)
   "A fresh PCM-BUFFER. With SAMPLES NIL, FRAMES (default 0) frames of silence.
 With SAMPLES, a sequence of reals, a copy of them as SINGLE-FLOATs, interleaved;
@@ -77,7 +91,7 @@ TYPE-ERROR); a length that doesn't fit signals AUDIO-ERROR."
             (error 'audio-error
                    :reason (format nil "~D samples are ~D frames, not ~D" n count frames)))
           (let ((vector (%sample-vector n)))
-            (map-into vector (lambda (x) (coerce x 'single-float)) samples)
+            (map-into vector #'%clamp-single samples)
             (%make-pcm-buffer sample-rate channels count vector))))))
 
 (defun pcm-buffer-duration (buffer)
@@ -120,7 +134,7 @@ CHANNELS (a non-empty list of sequences of one length; else AUDIO-ERROR)."
             for k from 0
             do (let ((i k))
                  (map nil (lambda (x)
-                            (setf (aref out i) (coerce x 'single-float))
+                            (setf (aref out i) (%clamp-single x))
                             (incf i count))
                       c)))
       (make-pcm-buffer :sample-rate sample-rate :channels count :samples out))))
