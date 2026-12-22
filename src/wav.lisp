@@ -405,9 +405,12 @@ WAV-FORMAT-WARNING."
        (%read-wav (%make-wav-reader nil in))))))
 
 (defun %non-finite-p (x)
-  "Is X a NaN or an infinity? Arithmetic only, so no implementation's float
-comparisons trap and nothing packs X through binary-protocol."
-  (or (/= x x) (> (abs x) most-positive-single-float)))
+  "Is X a NaN or an infinity? Arithmetic only, so nothing packs X through
+binary-protocol. A platform whose traps are on signals a floating-point
+condition for the NaN comparison; that condition itself means non-finite."
+  (handler-case (or (/= x x) (> (abs x) most-positive-single-float))
+    (floating-point-invalid-operation () t)
+    (floating-point-overflow () t)))
 
 (defun %check-wav-field (value limit what)
   "AUDIO-LIMIT-EXCEEDED when VALUE doesn't fit a WAV field whose largest value is LIMIT."
