@@ -292,16 +292,17 @@ bytes of the fmt chunk at OFFSET. Returns (encoding channels rate block-align)."
         (list encoding channels rate block-align)))))
 
 (defun %non-finite-sample (offset)
-  "Signal the AUDIO-FORMAT-ERROR for the non-finite float32 sample at OFFSET,
-inside a USE-VALUE restart; return the value, a real, as a finite SINGLE-FLOAT
-(clamped to the single-float range)."
-  (restart-case (error 'audio-format-error
-                       :offset offset :reason "a NaN or infinite float32 sample")
-    (use-value (value)
-      :report "Use a real in place of this sample."
-      :interactive (lambda () (%read-restart-value "sample (a real)"))
-      (check-type value real)
-      (%clamp-single value))))
+  "Retry USE-VALUE until the replacement is finite, then clamp to single range."
+  (loop for sample =
+        (restart-case (error 'audio-format-error
+                             :offset offset :reason "a NaN or infinite float32 sample")
+          (use-value (value)
+            :report "Use a finite real in place of this sample."
+            :interactive (lambda () (%read-restart-value "sample (a finite real)"))
+            (check-type value real)
+            value))
+        unless (and (floatp sample) (%non-finite-p sample))
+          return (%clamp-single sample)))
 
 (defun %decode-float32-block (samples start slice n data-start)
   "Decode the N float32 samples of SLICE, our own copy, into SAMPLES from
@@ -405,10 +406,12 @@ WAV-FORMAT-WARNING."
        (%read-wav (%make-wav-reader nil in))))))
 
 (defun %non-finite-p (x)
-  "Is X a NaN or an infinity? Arithmetic only, so nothing packs X through
-binary-protocol. A platform whose traps are on signals a floating-point
-condition for the NaN comparison; that condition itself means non-finite."
-  (handler-case (or (/= x x) (> (abs x) most-positive-single-float))
+  "Check for NaN or infinity, including wider USE-VALUE replacements."
+  (handler-case
+      (or (/= x x)
+          (> (abs x) (if (typep x 'single-float)
+                         most-positive-single-float
+                         most-positive-long-float)))
     (floating-point-invalid-operation () t)
     (floating-point-overflow () t)))
 
