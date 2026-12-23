@@ -150,6 +150,25 @@
         (ok (signals (write-wav with-nan (merge-pathnames "nan2.wav" dir)) 'audio-encode-error))
         (ok (null (probe-file (merge-pathnames "nan2.wav" dir))) "no file created")))))
 
+#+sbcl
+(deftest use-value-retries-non-finite-samples
+  (let* ((bytes (write-wav (make-pcm-buffer :samples '(1f0)) nil :encoding :float32))
+         (calls 0))
+    (replace bytes #(0 0 128 127) :start1 (- (length bytes) 4))
+    (handler-bind ((audio-format-error
+                     (lambda (condition)
+                       (use-value (case (incf calls)
+                                    (1 sb-ext:single-float-positive-infinity)
+                                    (2 (sb-kernel:make-single-float #x7FC00000))
+                                    (3 sb-ext:double-float-negative-infinity)
+                                    (4 1d50)
+                                    (otherwise (error "Finite replacement was rejected")))
+                                  condition))))
+      (let ((pcm (read-wav bytes)))
+        (ok (= calls 4))
+        (ok (= most-positive-single-float (sample-ref pcm 0 0)))
+        (ok (write-wav pcm nil :encoding :float32))))))
+
 (deftest size-fields-that-do-not-fit
   ;; bytes per second = rate * block align = #xFFFFFFFF * 4
   (let ((c (handler-case (progn (write-wav (make-pcm-buffer :sample-rate #xFFFFFFFF :channels 2
