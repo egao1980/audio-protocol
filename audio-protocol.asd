@@ -21,7 +21,7 @@
   :in-order-to ((test-op (test-op "audio-protocol/tests"))))
 
 (defsystem "audio-protocol/tests"
-  :depends-on ("audio-protocol" (:version "rove" "0.11.1") "cl-stack-pathlib"
+  :depends-on ("audio-protocol" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2") "cl-stack-pathlib"
                "process-backend-uiop")
   :pathname "tests"
   :serial t
